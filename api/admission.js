@@ -1,3 +1,4 @@
+import {portalSubmissionBinding} from '../lib/portal-read.js';
 export const config = {
   api: {
     bodyParser: false,
@@ -257,6 +258,8 @@ export default async function handler(req, res) {
       });
     }
 
+    // Portal metadata is a server-authenticated binding, never trust client-supplied ownership.
+    if(data.meta){delete data.meta.portalBinding;const ticket=data.meta.portalTicket;delete data.meta.portalTicket;if(ticket){const binding=portalSubmissionBinding(ticket,data);if(!binding)return res.status(401).json({ok:false,message:'Your portal session expired or your email / IC was changed. Sign in to the portal again before submitting.'});data.meta.portalBinding=binding;}}
     let receipt;
     try {
       receipt = await supabaseRpc('admission_finalize_receipt', {
