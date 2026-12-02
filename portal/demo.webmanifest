@@ -1,0 +1,24 @@
+{
+  "name": "IPGS Admission Portal – Demo",
+  "short_name": "IPGS Demo",
+  "id": "/portal/demo.html",
+  "start_url": "/portal/demo.html",
+  "scope": "/portal/",
+  "display": "standalone",
+  "background_color": "#f4f3f8",
+  "theme_color": "#221747",
+  "icons": [
+    {
+      "src": "/portal/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/portal/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
