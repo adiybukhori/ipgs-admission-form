@@ -486,6 +486,29 @@
       documents: Object.fromEntries(fileKeys.map(k => [k, null]))
     };
 
+    // Portal profile handoff is display-only and never authorizes access to an ACC record.
+    const portalParams = new URLSearchParams(location.search);
+    const portalDemo = portalParams.get('portalDemo') === '1';
+    if (portalParams.get('portalPrefill') === '1') {
+      try {
+        const p = JSON.parse(sessionStorage.getItem('ipgs_portal_prefill') || 'null');
+        sessionStorage.removeItem('ipgs_portal_prefill');
+        if (p && p.demo === portalDemo && typeof p.name === 'string' && typeof p.email === 'string') {
+          formState.fullName = p.name.slice(0,160);
+          formState.idPassport = String(p.identity || '').slice(0,35);
+          formState.email = p.email.slice(0,254);
+          formState.capturedEmail = formState.email;
+          formState._lastCapturedEmail = formState.email;
+        }
+      } catch (_) {}
+    }
+    if (portalDemo) {
+      const notice = document.createElement('div');
+      notice.style.cssText='padding:14px;background:#fff1cc;color:#694900;text-align:center;font-weight:700';
+      notice.textContent='DEMO ONLY: Sample profile prefilled. Admission submission is disabled.';
+      document.body.prepend(notice);
+      document.addEventListener('submit', e => {e.preventDefault();e.stopImmediatePropagation();alert('Demo only. No application will be submitted.');}, true);
+    }
     const stepsList = document.getElementById("stepsList");
     const stepTitle = document.getElementById("stepTitle");
     const heroIcon = document.getElementById("heroIcon");
@@ -1989,6 +2012,7 @@
     }
 
     async function submitForm(evt) {
+      if(portalDemo){evt?.preventDefault();alert('Demo only. No application will be submitted.');return;}
       evt.preventDefault();
       const err = validateStep(5);
       if (err) {
