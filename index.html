@@ -489,6 +489,7 @@
     // Portal profile handoff is display-only and never authorizes access to an ACC record.
     const portalParams = new URLSearchParams(location.search);
     const portalDemo = portalParams.get('portalDemo') === '1';
+    let portalTicket = '';
     if (portalParams.get('portalPrefill') === '1') {
       try {
         const p = JSON.parse(sessionStorage.getItem('ipgs_portal_prefill') || 'null');
@@ -499,6 +500,7 @@
           formState.email = p.email.slice(0,254);
           formState.capturedEmail = formState.email;
           formState._lastCapturedEmail = formState.email;
+          portalTicket = typeof p.ticket === 'string' ? p.ticket : '';
         }
       } catch (_) {}
     }
@@ -2033,6 +2035,7 @@
           </div>
         `);
         const payload = await buildPayload();
+        if (portalTicket) payload.meta.portalTicket=portalTicket;
 
         if (typeof google !== 'undefined' && google.script && google.script.run) {
           google.script.run
@@ -2075,6 +2078,7 @@
         try { json = JSON.parse(text); } catch { json = { ok: false, message: text || 'Unknown response from server.' }; }
         if (!res.ok || !json.ok) throw new Error(json.message || 'Submission failed.');
         showSubmissionSuccess(json.reference || '-');
+        if(portalTicket){portalTicket='';const back=document.createElement('a');back.href='/portal/index.html';back.textContent='Return to Student Portal';back.style.cssText='display:block;text-align:center;padding:16px;font-weight:bold';document.body.append(back);}
       } catch (error) {
         setStatus('info', `Submission failed: ${escapeHtml(error.message || 'Unknown error')}`);
       } finally {
