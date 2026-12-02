@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/portal/",
+      "source": "/portal",
       "destination": "/portal/index.html"
     },
     {
@@ -47,13 +47,6 @@
           "value": "nosniff"
         }
       ]
-    }
-  ],
-  "redirects": [
-    {
-      "source": "/portal",
-      "destination": "/portal/",
-      "permanent": false
     }
   ]
 }
