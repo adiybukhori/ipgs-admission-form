@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateInternationalJourney as evaluate } from './journey.mjs';
+const fees={screening:100,tuition:200,registration:40,emgs:48,ia:25,prerequisite:25};
+const payment=(kind,overrides={})=>({kind,state:'verified',currency:'MYR',amountMinor:fees[kind],reference:'ACC-TEST',transactionId:'tx-'+kind,...overrides});
+const base={reference:'ACC-TEST',programme:'MBA_ODL_INTERNATIONAL',emailVerified:true,applicationComplete:true,authorizedDecision:true,screeningDecision:'PASS',verifiedPayments:[payment('screening')]};
+test('email verification gate',()=>assert.equal(evaluate({...base,emailVerified:false},fees).stage,'APPLICATION_INCOMPLETE'));
+test('wrong reference and amount cannot unlock screening',()=>{for(const x of [payment('screening',{reference:'OTHER'}),payment('screening',{amountMinor:1}),payment('screening',{state:'pending'})])assert.equal(evaluate({...base,verifiedPayments:[x]},fees).stage,'SCREENING_PAYMENT_PENDING')});
+test('AI recommendation alone cannot issue COL',()=>assert.equal(evaluate({...base,authorizedDecision:false},fees).canIssueCol,false));
+test('authorized rejection cannot issue COL',()=>assert.equal(evaluate({...base,screeningDecision:'FAIL'},fees).stage,'SCREENING_UNSUCCESSFUL'));
+test('assessment and prerequisite both required if assigned',()=>assert.equal(evaluate({...base,screeningDecision:'IA_AND_PREREQUISITE',iaPassed:true,verifiedPayments:[...base.verifiedPayments,payment('ia')]},fees).stage,'PREREQUISITE_PENDING'));
+test('approved pass unlocks COL',()=>assert.equal(evaluate(base,fees).canIssueCol,true));
+test('no EMGS before COL or full payment',()=>{const ledger=['screening','tuition','registration','emgs'].map(k=>payment(k));assert.equal(evaluate({...base,verifiedPayments:ledger},fees).canStartEmgs,false);assert.equal(evaluate({...base,colIssued:true},fees).canStartEmgs,false)});
+test('full payment unlocks EMGS; commission requires approved partner',()=>{const record={...base,colIssued:true,verifiedPayments:['screening','tuition','registration','emgs'].map(k=>payment(k))};assert.equal(evaluate(record,fees).canStartEmgs,true);assert.equal(evaluate(record,fees).commissionEligible,false);assert.equal(evaluate({...record,partnerCode:'TEST',partnerApproved:true},fees).commissionEligible,true)});
+test('refunded payment does not qualify',()=>assert.equal(evaluate({...base,verifiedPayments:[payment('screening',{state:'refunded'})]},fees).stage,'SCREENING_PAYMENT_PENDING'));
