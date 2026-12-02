@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import {createSandboxHitPay,verifyEventSignature} from './hitpay.mjs';
+const order={orderId:'ORDER_TEST_1',reference:'ACC-TEST',kind:'screening',amountMinor:10000,requestId:'request-123'};
+const base={id:order.requestId,reference_number:order.orderId,amount:'100.00',currency:'myr',status:'completed',url:'https://securecheckout.sandbox.hit-pay.com/payment-request/test'};
+const client=(result)=>createSandboxHitPay({apiKey:'test-only',redirectUrl:'https://example.com/return',fetchImpl:async(url,opts)=>{assert.match(url,/^https:\/\/api\.sandbox\.hit-pay\.com\//);if(opts.method==='POST')assert.equal(JSON.parse(opts.body).amount,'100.00');return {ok:true,json:async()=>result}}});
+test('sandbox checkout from authoritative order',async()=>assert.equal((await client(base).createCheckout(order)).requestId,order.requestId));
+test('reject non-HitPay checkout',async()=>assert.rejects(()=>client({...base,url:'https://example.com'}).createCheckout(order)));
+test('pending is not completed',async()=>assert.equal((await client({...base,status:'pending'}).verifyCheckout(order)).completed,false));
+test('wrong amount or currency or reference rejected',async()=>{for(const delta of [{amount:'99.00'},{currency:'USD'},{reference_number:'WRONG'}])await assert.rejects(()=>client({...base,...delta}).verifyCheckout(order))});
+test('completed is a reconciliation candidate',async()=>assert.equal((await client(base).verifyCheckout(order)).completed,true));
+test('signature rejects tampering',()=>{const raw='{"a":1}';const sig=createHmac('sha256','test').update(raw).digest('hex');assert.equal(verifyEventSignature(raw,sig,'test'),true);assert.equal(verifyEventSignature('{"a":2}',sig,'test'),false);assert.equal(verifyEventSignature(raw,'x','test'),false)});
