@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/portal/",
+      "destination": "/portal/index.html"
+    },
+    {
       "source": "/downloads/Orientation_Background.png",
       "destination": "/assets/email/Orientation_Background.png"
     },
@@ -26,6 +30,30 @@
           "value": "public, max-age=3600, s-maxage=3600"
         }
       ]
+    },
+    {
+      "source": "/portal/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/portal",
+      "destination": "/portal/",
+      "permanent": false
     }
   ]
 }
