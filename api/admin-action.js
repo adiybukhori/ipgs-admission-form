@@ -1,3 +1,5 @@
+import {makeOnboardingService} from '../lib/acc-onboarding-service.js';
+import {gateRequired} from '../lib/acc-onboarding.js';
 import {accGatewayCall} from '../lib/loa-gateway.js';
 import {prepareLoaRevision,normalizeStudyMode} from '../lib/loa-revision.js';
 import {issueAccNativeLoa,accNativeLoaReadiness,accNativeLoaValidate} from '../lib/loa-native.js';
@@ -54,7 +56,7 @@ async function accVerifiedSheetRows(sheet){
     const r=await fetch(url,{signal:controller.signal,redirect:'follow'});
     if(!r.ok)throw new Error('Could not verify '+sheet+' (HTTP '+r.status+').');
     const csv=await r.text(),rows=accParseCsv(csv);
-    if(sheet==='AGENT_MASTER'?!csv.includes('Agent Code'):(!csv.includes('Reference No')&&!csv.includes('Reference')))throw new Error('Unexpected '+sheet+' data. Please refresh and retry.');
+    if(sheet==='AGENT_MASTER'?!csv.includes('Agent Code'):sheet==='FEE_GROUP_MASTER'?!csv.includes('Fee Group Code'):(!csv.includes('Reference No')&&!csv.includes('Reference')))throw new Error('Unexpected '+sheet+' data. Please refresh and retry.');
     return rows;
   }finally{clearTimeout(timer)}
 }
@@ -70,6 +72,8 @@ async function accApplyAdminAction(action,data,password,updatedBy){
     const apps=await accVerifiedSheetRows('V2_APPLICATIONS');
     if(!apps.some(row=>String(row['Reference No']||row.Reference||'').trim()===referenceNo))
       throw new Error('Application not found. Please refresh.');
+    const gateApp=apps.find(row=>String(row['Reference No']||row.Reference||'').trim()===referenceNo);
+    if(gateRequired(gateApp))await onboardingService().checkGate(referenceNo);
     const skyStudentId=String(data?.skyStudentId||'').trim();
     const remarks=String(data?.remarks||'').trim();
     if(skyStudentId.length>120||remarks.length>1500)throw new Error('SKY Student ID or remarks too long.');
@@ -303,7 +307,7 @@ async function callV2(action, data, password, sessionId, updatedBy) {
 }
 
 function supabaseConfig(){const url=String(process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL||'').replace(/\/$/,'');const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'');return url&&key?{url,key}:null;}
-async function supabaseRequest(path,method='GET',body){const cfg=supabaseConfig();if(!cfg)return null;const r=await fetch(`${cfg.url}/rest/v1/${path}`,{method,headers:{apikey:cfg.key,Authorization:`Bearer ${cfg.key}`,'Content-Type':'application/json',Prefer:'return=representation,resolution=merge-duplicates'},body:body===undefined?undefined:JSON.stringify(body)});const t=await r.text();let p=null;try{p=t?JSON.parse(t):null}catch(_){}if(!r.ok)throw new Error(p?.message||`Supabase mirror HTTP ${r.status}`);return p;}
+async function supabaseRequest(path,method='GET',body,prefer='return=representation,resolution=merge-duplicates'){const cfg=supabaseConfig();if(!cfg)return null;const r=await fetch(`${cfg.url}/rest/v1/${path}`,{method,headers:{apikey:cfg.key,Authorization:`Bearer ${cfg.key}`,'Content-Type':'application/json',Prefer:prefer},body:body===undefined?undefined:JSON.stringify(body)});const t=await r.text();let p=null;try{p=t?JSON.parse(t):null}catch(_){}if(!r.ok)throw new Error(p?.message||`Supabase mirror HTTP ${r.status}`);return p;}
 async function findSacSession(legacyId){const rows=await supabaseRequest(`sac_sessions?select=id,legacy_session_id&legacy_session_id=eq.${encodeURIComponent(String(legacyId||''))}&limit=1`);return Array.isArray(rows)?rows[0]:null;}
 async function mirrorSacAction(action,data,result,updatedBy){
   if(!supabaseConfig())return;
@@ -421,6 +425,7 @@ async function accAcceptanceWorker(body,res){
  const token=String(body.dispatchToken||'');if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token))return res.status(401).json({ok:false});
  try{const claimed=await supabaseRequest('rpc/acc_acceptance_claim_dispatch','POST',{p_token:token});if(claimed!==true)return res.status(403).json({ok:false});const out=await accGatewayCall(process.env,'acceptance_next',{});return res.status(200).json({ok:true,processed:!!out?.processed,sent:!!out?.sent,reviewRequired:!!out?.reviewRequired});}catch(e){return res.status(500).json({ok:false});}
 }
+function onboardingService(){return makeOnboardingService({db:supabaseRequest,sheets:accVerifiedSheetRows,secret:process.env.ACC_ONBOARDING_SECRET,credentialEnabled:/^[a-f0-9]{64}$/.test(process.env.ACC_ONBOARDING_SECRET||'')});}
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   if (req.method !== 'POST') return res.status(405).json({ ok: false, message: 'Method not allowed.' });
@@ -431,6 +436,17 @@ export default async function handler(req, res) {
   }
 
   const action = String(body.action || '');
+  if(action==='accOnboarding'||action==='accOnboardingToken'){
+    if(process.env.VERCEL_ENV==='preview')return res.status(403).json({ok:false,message:'Preview is read-only.'});
+    try{
+      if(!supabaseConfig())throw Error('Onboarding database unavailable.');
+      if(action==='accOnboarding'&&!(await validateDirectAdmin(String(body.password||''))))return res.status(401).json({ok:false,message:'Admin authentication required.'});
+      const service=onboardingService();
+      const result=action==='accOnboarding'?await service.admin(body.data||{}):await service.tokenAction(body.data||{});
+      return res.status(200).json({ok:true,result});
+    }catch(error){return res.status(400).json({ok:false,message:String(error?.message||'Onboarding action failed.').slice(0,300)});}
+  }
+
   if(action==='accLoaWorker')return accLoaWorker(body,res);
   if(action==='accAcceptanceWorker')return accAcceptanceWorker(body,res);
   if (!ALLOWED_ACTIONS.has(action)) {
@@ -574,6 +590,7 @@ export default async function handler(req, res) {
       const directStarted=Date.now();result=await recordInternalRemarkDirect(body.data||{},password,body.updatedBy);bridgeMs=Date.now()-directStarted;transport='SUPABASE_INTERNAL_REMARK';bridgeWarning=null;
     }else{
       if(!(await validateDirectAdmin(password))){const e=new Error('Invalid admin password.');e.code='ADMIN_AUTH_FAILED';throw e;}
+      if(action==='v2ActivateStudentInSky')await onboardingService().checkGate(String(body.data?.referenceNo||''),body.data?.feeGroup);
       ({parsed:result,bridgeMs,transport,bridgeWarning}=await callV2(action, body.data || {}, password, body.sessionId, body.updatedBy));
     }
     let supabaseMirror='not_applicable';

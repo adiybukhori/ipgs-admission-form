@@ -159,6 +159,12 @@
     const r=liveActivationRecords().find(x=>String(x.ref)===String(ref));
     if(!r)return alert('Application record not found.');
     const w=r.workflow||{},a=r.app||{};
+    const year=window.ACCYearReport?.years(r).application;
+    const approved=(db.ACC_ONBOARDING_SUMMARY||[]).find(x=>x.reference_no===ref)?.fee;
+    if(Number(year)>=2027&&String(w['SKY Activation Status']||a['SKY Activation Status']).toUpperCase()!=='ACTIVATED'&&!approved?.approvedAt){
+      alert('Fee Structure Approval is required for new 2027 applications. Confirm the selected fee first.');
+      window.accOnboardOpen(ref);return;
+    }
     const body=`
       <div class="message" style="display:block;background:var(--blueSoft);color:var(--blue);margin-bottom:16px">
         Confirm that the student is already ACTIVE in SkyVialing. This action only records SKY activation in ACC; the student stays in Applications until Move to Activated is clicked. SAC and Acceptance Form remain unchanged.

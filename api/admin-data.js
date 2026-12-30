@@ -145,6 +145,13 @@ export default async function handler(req,res){
       warnings.push('ACC Application metadata unavailable: '+(error?.message||'Unable to read')+'. Queue withheld until refresh.');
     }
   }
+  if(scope!=='sac'){
+    try{
+      const cases=await supabaseGet('acc_onboarding_cases?select=reference_no,state');
+      data.ACC_ONBOARDING_SUMMARY=cases.map(r=>({reference_no:r.reference_no,fee:r.state?.fee?{code:r.state.fee.code,approvedAt:r.state.fee.approvedAt}:null,tasks:Object.fromEntries(Object.entries(r.state?.tasks||{}).map(([key,t])=>[key,{status:t.status,delivery:t.delivery||'',handoverAccepted:!!t.handoverAccepted,lmsCreated:!!t.lmsCreated}]))}));
+      data.ACC_ONBOARDING_STATUS='READY';
+    }catch(_){data.ACC_ONBOARDING_SUMMARY=[];data.ACC_ONBOARDING_STATUS='UNAVAILABLE';}
+  }
   // Coordinator Directory is authoritative for LOA. Preview seeds are UI-only.
   // If Supabase fails in production, issuance remains fail-closed.
   if(scope!=='sac'){
