@@ -15,7 +15,7 @@ const db=async(path,method='GET',data)=>{
  if(path.startsWith('acc_application_admin'))return [{}];
  if(path.startsWith('acc_programme_coordinators'))return directory;
  if(path.startsWith('acc_onboarding_settings')){if(method==='POST'){settings=data[0];return [settings]}return [settings]}
- if(path.startsWith('rpc/acc_onboarding_complete_artifact')){if(record.version!==data.p_version)return false;record={...record,version:record.version+1,state:structuredClone(data.p_state)};artifacts[data.p_kind]={reference_no:ref,kind:data.p_kind,payload:data.p_payload,token_hash:data.p_hash,expires_at:data.p_expires,consumed_at:null};return true}
+ if(path.startsWith('rpc/acc_onboarding_complete_and_queue_student')){if(record.version!==data.p_version)return false;record={...record,version:record.version+1,state:structuredClone(data.p_state)};artifacts[data.p_kind]={reference_no:ref,kind:data.p_kind,payload:data.p_payload,token_hash:data.p_hash,expires_at:data.p_expires,consumed_at:null};return 'QUEUED'}
  if(path.startsWith('acc_onboarding_cases')){if(method==='GET')return record?[structuredClone(record)]:[];if(method==='POST'){assert.equal(record,null);record=structuredClone(data[0]);return [record]}if(method==='PATCH'){if(!path.includes('version=eq.'+record.version))return [];record={...record,...structuredClone(data)};return [record]}}
  if(path.startsWith('acc_onboarding_artifacts')){const kind=decodeURIComponent(path.match(/kind=eq\.([^&]+)/)?.[1]||''),a=artifacts[kind];if(!a)return [];if(method==='GET')return [structuredClone(a)];if(a.consumed_at)return [];Object.assign(a,data);return [a]}
  throw Error('Unexpected '+path)
