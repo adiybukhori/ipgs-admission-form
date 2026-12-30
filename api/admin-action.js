@@ -409,6 +409,14 @@ async function accLoaWorker(body,res){
     if(!result.emailSent)throw new Error('Email delivery was not confirmed.');
     if(revised){if(await supabaseRequest('rpc/acc_loa_complete_revision','POST',{p_ref:job.reference_no,p_revision:Number(job.revision)})!==true)throw Error('Revision completion requires review');}
     else await supabaseRequest('acc_loa_jobs?reference_no=eq.'+encodeURIComponent(job.reference_no)+'&status=eq.RUNNING','PATCH',{status:'SENT',updated_at:new Date().toISOString()});
+    // Notification preparation must never turn a successfully sent LOA into a failed LOA.
+    if(!revised)try{
+      const queued=await onboardingService().autoQueue(input,result);
+      if(queued!==true)throw Error('Queue not committed');
+    }catch(_){
+      await supabaseRequest('rpc/acc_onboarding_note_queue_failure','POST',{p_ref:job.reference_no,p_loa_message:result.emailMessageId}).catch(()=>{});
+      console.error('ACC department notification preparation requires review');
+    }
     return res.status(200).json({ok:true});
   }catch(e){
     if(job)await supabaseRequest('acc_loa_jobs?reference_no=eq.'+encodeURIComponent(job.reference_no)+'&status=eq.RUNNING','PATCH',{status:'REVIEW_REQUIRED',failure_reason:String(e?.message||'Worker failed').slice(0,300),updated_at:new Date().toISOString()}).catch(()=>{});
