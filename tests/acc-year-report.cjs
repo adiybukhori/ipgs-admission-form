@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');const R=require('../acc-year-report');
+const row=(ref,submitted,intake,activation,status='ACTIVATED')=>({ref,app:{'Submitted At':submitted,Intake:intake},workflow:{'SKY Activation Status':status,'SKY Activated At':activation}});
+const rows=[row('a','31/12/2026 23:55','September 2027','2026-12-31T16:00:00Z'),row('b','2027-01-01','January 2027','', 'NOT_ACTIVATED'),row('c','2026-12-31','January 2027',''),row('d','2025-02-01','January 2026','2026-01-10'),{...row('test','2027-01-01','January 2027','2027-01-01'),workflow:{'Application Status':'TEST'}},row('a','2027-01-02','January 2027','2027-01-02')];
+assert.deepEqual(R.years(rows[0]),{application:'2026',intake:'2027',activation:'2027'});
+assert.equal(R.dateYear('31/02/2026'),'');assert.equal(R.dateYear('31/12/2026 25:00'),'');assert.equal(R.dateYear('2026-12-31T15:59:59Z'),'2026');assert.equal(R.dateYear('2026-12-31T16:00:00Z'),'2027');assert.equal(R.dateYear('2027-01-01'),'2027');
+assert.equal(R.intakeYear('2026 / 2027'),'');assert.equal(R.validRows(rows).length,4);
+assert.deepEqual(R.summary(rows,'2026'),{applications:2,intake:1,activations:1,pending:0,unknownActivation:1});
+assert.deepEqual(R.summary(rows,'2027'),{applications:1,intake:3,activations:1,pending:1,unknownActivation:1});
+assert.equal(R.matches(rows[1],'activation','unknown'),true);assert.equal(R.matches(rows[0],'application','2027'),false);
+assert.equal(R.csv([['=1+1','-x','a,b','a"b']]),'"\'=1+1","\'-x","a,b","a""b"');
+console.log('PASS 15 assertions: MYT year rollover, distinct cohorts, undated activation, duplicate/test exclusion, CSV injection');

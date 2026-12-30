@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),R=require('../acc-year-report');
+class Element{constructor(value=''){this.value=value;this.textContent='';this._html='';this.options=[]}
+set innerHTML(v){this._html=v;this.options=[...v.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m=>({value:m[1],textContent:m[2]}))}get innerHTML(){return this._html}querySelector(s){return this.options.find(x=>x.value==='unknown')}}
+const ids=['annualYear','annualProgramme','annualBasis','annualComparison','annualRows','annualCount','appYearFilter','appYearBasis','activatedYearFilter'],els=Object.fromEntries(ids.map(x=>[x,new Element()]));els.annualBasis.value='application';els.appYearBasis.value='application';
+const rows=[{ref:'A',app:{'Student Name':'Synthetic A','Submitted At':'31/12/2026',Intake:'January 2027',Programme:'MBA'},workflow:{'SKY Activation Status':'ACTIVATED','SKY Activated At':'2026-12-31T16:00:00Z'},appAdmin:{moved_to_activated:true}},{ref:'B',app:{'Student Name':'<img onerror=alert(1)>','Submitted At':'2027-01-01',Intake:'January 2027',Programme:'MBM'},workflow:{'SKY Activation Status':'NOT_ACTIVATED'}}];
+let csvData;
+const ctx={window:{ACCYearReport:R},document:{getElementById:id=>els[id],createElement:()=>({click(){}})},activeV2Records:()=>rows,db:{ACC_APPLICATION_ADMIN_STATUS:'READY'},Blob:class {constructor(parts){csvData=parts.join('')}},URL:{createObjectURL:()=>'/fake',revokeObjectURL(){}},setTimeout:()=>{}};
+vm.runInNewContext(fs.readFileSync('acc-year-report-admin.js','utf8'),ctx);
+ctx.window.renderAccAnnualReport();assert.match(els.annualRows.innerHTML,/Synthetic A/);assert.match(els.annualRows.innerHTML,/&lt;img onerror/);assert.doesNotMatch(els.annualRows.innerHTML,/<img/);assert.match(els.annualComparison.innerHTML,/<td>2027<\/td><td>1<\/td><td>2<\/td><td>1<\/td><td>1<\/td>/);
+els.annualBasis.value='activation';els.annualYear.value='2027';ctx.window.renderAccAnnualReport();assert.match(els.annualRows.innerHTML,/Synthetic A/);assert.doesNotMatch(els.annualRows.innerHTML,/onerror/);
+ctx.window.exportAccAnnualReport();assert.match(csvData,/Synthetic A/);assert.doesNotMatch(csvData,/onerror/);
+els.annualBasis.value='application';els.annualProgramme.value='MBM';ctx.window.renderAccAnnualReport();assert.match(els.annualRows.innerHTML,/&lt;img/);assert.doesNotMatch(els.annualRows.innerHTML,/Synthetic A/);
+ctx.db.ACC_APPLICATION_ADMIN_STATUS='ERROR';ctx.window.renderAccAnnualReport();assert.match(els.annualCount.textContent,/provisional/);
+const html=fs.readFileSync('admin.html','utf8'),activation=fs.readFileSync('activation-admin.js','utf8');for(const id of ids)assert.match(html,new RegExp('id="'+id+'"'));assert.match(html,/ACCYearReport\.matches\(r,document\.getElementById\('appYearBasis'\)/);assert.match(activation,/ACCYearReport\.matches\(r,'activation'/);
+console.log('PASS UI integration (DOM simulation): report filtering, comparison, export, escaped names, unavailable SKY status, registry wiring.');
