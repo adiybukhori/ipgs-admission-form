@@ -574,7 +574,22 @@
     .acc-study-mode-select:hover{border-color:#a69bbd}.acc-study-mode-select:focus-visible{outline:none;border-color:#7965b2;box-shadow:0 0 0 3px #7965b21c}.acc-study-mode-select:disabled{opacity:.6;cursor:not-allowed}
     .acc-study-mode-control #accStudyModeSave{height:36px;min-height:36px;padding:0 12px;border-radius:999px;font-size:11px}
 
-  </style>
+
+    /* Student onboarding — scoped readiness and recipient controls */
+    #onboarding2027 .ob-picker{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(280px,1.65fr) auto;gap:14px;align-items:end}
+    #onboarding2027 .ob-picker .field{min-width:0;margin:0}#onboarding2027 .ob-picker label{display:block;font-size:12px;font-weight:700;color:#536174;margin-bottom:6px}
+    #onboarding2027 .ob-picker select,#onboarding2027 .ob-picker input{height:44px;font:inherit;font-size:13px;min-width:0;text-overflow:ellipsis}
+    #onboarding2027 .ob-picker button{height:44px;white-space:nowrap}#onboarding2027 button:disabled{opacity:.45;cursor:not-allowed}
+    #onboarding2027 .ob-message{font-size:12px;margin:10px 0 0;min-height:16px}
+    #onboarding2027 .ob-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:13px 0 16px}
+    #onboarding2027 .ob-step{border:1px solid #dfe4ec;border-radius:11px;padding:12px;background:#fff;min-width:0}
+    #onboarding2027 .ob-step strong{display:block;font-size:13px;margin:6px 0 3px}#onboarding2027 .ob-step p{font-size:12px;color:#576579;margin:0;line-height:1.45}
+    #onboarding2027 .ob-notice{padding:12px 14px;border-radius:10px;background:#f5f3fb;color:#473278;font-size:13px;line-height:1.5;margin-bottom:14px}
+    #onboarding2027 .ob-role{padding:14px;margin-top:8px;align-items:flex-start}#onboarding2027 .ob-role .subline{font-size:12px;overflow-wrap:anywhere}
+    #onboarding2027 .ob-status{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+    @media(max-width:850px){#onboarding2027 .ob-picker{grid-template-columns:1fr}#onboarding2027 .ob-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:480px){#onboarding2027 .ob-steps{grid-template-columns:1fr}#onboarding2027 .ob-role{display:block}#onboarding2027 .ob-status{justify-content:flex-start;margin-top:10px}}
+</style>
   <link rel="stylesheet" href="/acc-application-calendar-admin.css" />
 </head>
 <body>
@@ -920,7 +935,7 @@
         <section id="onboarding2027" class="section">
  <div class="hero"><div><h2>Student Onboarding</h2><p>Fee approval, academic handover, payment schedule and student access.</p></div><button class="ghost" onclick="accOnboardSettings()">Department settings</button></div>
  <div class="panel" id="onboardSettings" hidden></div>
- <div class="panel"><div class="panel-body"><label>Select application<select id="onboardStudent" onchange="accOnboardSelect()"><option value="">Select student</option></select></label><p id="onboardMessage" role="status"></p></div></div>
+ <div class="panel"><div class="panel-body"><div class="ob-picker"><div class="field"><label for="onboardSearch">Search application</label><input id="onboardSearch" type="search" placeholder="Search name, programme or reference" oninput="accOnboardFilter()" autocomplete="off"></div><div class="field"><label for="onboardStudent">Select application</label><select id="onboardStudent" onchange="accOnboardSelect()"><option value="">Select student</option></select></div><button class="ghost" id="obRefresh" onclick="accOnboardRefresh()" disabled>Refresh status</button></div><p id="onboardMessage" class="ob-message" role="status"></p></div></div>
  <div id="onboardContent"></div>
  <div class="panel" id="onboardDraft" hidden><div class="panel-head"><h3>Prepared email — delivery pending</h3><button class="ghost" onclick="accOnboardCopy()">Copy email</button></div><div class="panel-body"><textarea id="onboardDraftText" rows="12" style="width:100%" readonly></textarea></div></div>
  </section>

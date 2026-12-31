@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const nodes=new Map();
+const element=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',style:{},value:'',hidden:false,disabled:false});return nodes.get(id)};
+const ref='IUC-ADM-SYNTHETIC-READY',app={'Student Name':'Synthetic Student',Programme:'PhD',Intake:'February 2027'};
+const routing=Object.fromEntries(['ACADEMIC','BURSARY','STUDENT_CARD','INSTITUTIONAL_EMAIL'].map(k=>[k,{configured:true,name:'Test '+k,email:k.toLowerCase()+'@innovative.edu.my'}]));
+let state={student:{name:app['Student Name'],programme:app.Programme,intake:app.Intake,matric:''},feeSelection:{code:'',error:'No Fee Structure saved in Prospect / Activation.'},state:{},readiness:{activated:false,matric:'',loaIssued:false,loaSent:false,ready:false,feeGateRequired:true,routing},notifications:{},credentialEnabled:true,settings:{}};
+let calls=[];
+const context={window:{},document:{getElementById:element,querySelector:()=>null},password:'synthetic',adminSessionId:'synthetic',activeV2Records:()=>[{ref,source:'V2',app}],go(){},db:{},fetch:async(_url,o)=>{const d=JSON.parse(o.body).data;calls.push(d.op);assert.equal(d.op,'load');return {ok:true,json:async()=>({ok:true,result:state})}},confirm:()=>false};
+vm.runInNewContext(fs.readFileSync('acc-onboarding-admin.js','utf8'),context);
+context.window.accOnboardOpen(ref);await new Promise(r=>setImmediate(r));
+let html=element('onboardContent').innerHTML;assert.match(html,/Awaiting SKY activation/);assert.match(html,/Select \/ Edit Fee Structure/);assert.match(html,/planned recipient/);assert.match(html,/0 \/ 4 Gmail send confirmed/);assert.doesNotMatch(html,/Prepare manual handover/);assert.match(html,/verify before activation/);
+context.window.accOnboardStart();assert.deepEqual(calls,['load']);assert.match(element('onboardMessage').textContent,/Complete SKY activation/);
+state={...state,readiness:{...state.readiness,activated:true,matric:'2701999',loaIssued:false,loaSent:false,ready:false}};await context.window.accOnboardRefresh();html=element('onboardContent').innerHTML;assert.match(html,/Awaiting LOA/);assert.doesNotMatch(html,/Prepare manual handover/);
+state={...state,readiness:{...state.readiness,loaIssued:true,loaSent:true,ready:true},notificationEvent:'QUEUED',state:{tasks:{ACADEMIC:{...routing.ACADEMIC,status:'PENDING',notification:'QUEUED'}}},notifications:{ACADEMIC:{status:'SENT',sendConfirmed:true,sentAt:'2027-01-01T00:00:00Z'}}};await context.window.accOnboardRefresh();
+html=element('onboardContent').innerHTML;assert.match(html,/1 \/ 4 Gmail send confirmed/);assert.match(html,/Gmail send confirmed:/);assert.doesNotMatch(html,/Prepare manual handover/);assert.doesNotMatch(html,/Prepare PIC Email/);
+assert.ok(fs.readFileSync('admin.html','utf8').includes('class="ob-picker"'));console.log('PASS: pre-activation and pre-LOA action locks, planned PICs, actual send evidence, no duplicate queued action, scoped picker styles.');

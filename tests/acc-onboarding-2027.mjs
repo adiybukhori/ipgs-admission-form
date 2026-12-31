@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {describeFeeSelection,feeApproval,gateRequired,gate,schedule,feePdf,validatePdf,seal,unseal,validateSettings,caseCreate,publicState} from '../lib/acc-onboarding.js';
+import {onboardingReadiness,describeFeeSelection,feeApproval,gateRequired,gate,schedule,feePdf,validatePdf,seal,unseal,validateSettings,caseCreate,publicState} from '../lib/acc-onboarding.js';
 import {makeOnboardingService} from '../lib/acc-onboarding-service.js';
 const ref='IUC-ADM-UAT-0001',app={'Reference No':ref,'Student Name':'Synthetic Student','Personal Email':'uat@example.invalid','Submitted At':'2027-01-01',Programme:'MBA - Master of Business Administration',Intake:'January 2027','Study Mode':'Full-Time','Uploaded Files JSON':'[]'};
 const master=[{'Fee Group Code':'MBA-UAT','Active':'ACTIVE','Programme':app.Programme,'Study Mode':'Full-Time','Intake Scope':'January 2027','Total Fee':'12000.00'}];
@@ -15,6 +15,7 @@ let record=null,artifacts={},settings={id:'department',config,version:1};
 const db=async(path,method='GET',data)=>{
  if(path.startsWith('acc_application_admin'))return [{}];
  if(path.startsWith('acc_onboarding_notification_events'))return [];
+ if(path.startsWith('acc_onboarding_notification_outbox'))return [{kind:'ACADEMIC',status:'SENT',sent_at:'2027-01-01T06:00:00Z',gmail_message_id:'synthetic-id'}];
  if(path.startsWith('acc_programme_coordinators'))return directory;
  if(path.startsWith('acc_onboarding_settings')){if(method==='POST'){settings=data[0];return [settings]}return [settings]}
  if(path.startsWith('rpc/acc_onboarding_complete_and_queue_student')){if(record.version!==data.p_version)return false;assert.match(data.p_body,/^<!doctype html>/);assert.equal(data.p_body.includes('Request Physical Student ID Card'),data.p_kind==='STUDENT_CARD');assert.equal((data.p_body.match(/href=/g)||[]).length,data.p_kind==='STUDENT_CARD'?2:1);assert.ok(!data.p_body.includes('temporarypassword'));record={...record,version:record.version+1,state:structuredClone(data.p_state)};artifacts[data.p_kind]={reference_no:ref,kind:data.p_kind,payload:data.p_payload,token_hash:data.p_hash,expires_at:data.p_expires,consumed_at:null};return 'QUEUED'}
@@ -25,6 +26,7 @@ const db=async(path,method='GET',data)=>{
 const sheets=async k=>({'V2_APPLICATIONS':[app],'V2_WORKFLOW':[w],'FEE_GROUP_MASTER':master})[k]||[];
 const service=makeOnboardingService({db,sheets,secret:key,credentialEnabled:true});
 const admin=(op,data={})=>service.admin({op,referenceNo:ref,...data});
+const ready=onboardingReadiness(app,w,{},directory,config);assert.equal(ready.ready,true);assert.equal(ready.routing.ACADEMIC.email,'coordinator@innovative.edu.my');assert.equal(onboardingReadiness(app,{}, {},directory,config).ready,false);assert.equal(onboardingReadiness(app,{...w,'Offer Email Status':'PENDING'}, {},directory,config).ready,false);assert.equal(onboardingReadiness(app,w,{},[],config).routing.ACADEMIC.configured,false);const loadResult=await admin('load');assert.equal(loadResult.notifications.ACADEMIC.sendConfirmed,true);assert.equal(loadResult.notifications.ACADEMIC.gmail_message_id,undefined);assert.equal(loadResult.readiness.ready,true);
 assert.equal((await admin('load')).feeSelection.code,'MBA-UAT');assert.equal((await admin('load')).feeSelection.totalCents,1200000);await admin('approveFee',{feeCode:'MBA-UAT',confirmed:true});await admin('start');assert.equal(Object.keys(record.state.tasks).length,4);
 async function task(kind){const r=await admin('taskLink',{kind}),p=new URLSearchParams(new URL(r.url).hash.slice(1)),token=p.get('token');assert.equal(publicState(record.state).tasks[kind].tokenHash,undefined);
  const call=(op,data={})=>service.tokenAction({op,referenceNo:ref,kind,token,...data});await call('taskView');return call}
