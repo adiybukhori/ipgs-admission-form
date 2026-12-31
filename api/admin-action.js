@@ -1,4 +1,4 @@
-import {dispatchOnboardingForReference} from '../lib/acc-onboarding-dispatch.js';
+import {dispatchOnboardingForReference,dispatchStudentOnboarding} from '../lib/acc-onboarding-dispatch.js';
 import {makeOnboardingService} from '../lib/acc-onboarding-service.js';
 import {gateRequired} from '../lib/acc-onboarding.js';
 import {accGatewayCall} from '../lib/loa-gateway.js';
@@ -435,7 +435,7 @@ async function accAcceptanceWorker(body,res){
  const token=String(body.dispatchToken||'');if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token))return res.status(401).json({ok:false});
  try{const claimed=await supabaseRequest('rpc/acc_acceptance_claim_dispatch','POST',{p_token:token});if(claimed!==true)return res.status(403).json({ok:false});const out=await accGatewayCall(process.env,'acceptance_next',{});return res.status(200).json({ok:true,processed:!!out?.processed,sent:!!out?.sent,reviewRequired:!!out?.reviewRequired});}catch(e){return res.status(500).json({ok:false});}
 }
-function onboardingService(){return makeOnboardingService({db:supabaseRequest,sheets:accVerifiedSheetRows,secret:process.env.ACC_ONBOARDING_SECRET,credentialEnabled:/^[a-f0-9]{64}$/.test(process.env.ACC_ONBOARDING_SECRET||'')});}
+function onboardingService(){return makeOnboardingService({db:supabaseRequest,sheets:accVerifiedSheetRows,secret:process.env.ACC_ONBOARDING_SECRET,credentialEnabled:/^[a-f0-9]{64}$/.test(process.env.ACC_ONBOARDING_SECRET||''),dispatchStudent:process.env.VERCEL_ENV==='production'?(referenceNo,kind)=>dispatchStudentOnboarding({db:supabaseRequest,call:(op,payload)=>accGatewayCall(process.env,op,payload),referenceNo,kind}):null});}
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   if (req.method !== 'POST') return res.status(405).json({ ok: false, message: 'Method not allowed.' });

@@ -33,6 +33,7 @@ assert.equal((await db.query("select count(*)::int as n from acc_onboarding_noti
 assert.equal((await db.query("select has_function_privilege('anon','acc_onboarding_claim_notification()','execute') as b")).rows[0].b,false);
 console.log('PASS local actual PostgreSQL: queue, distinct recipients, duplicate protection, four claims and acknowledgments, body deletion, anonymous denial.');
 await db.exec(fs.readFileSync(root+'/docs/acc-onboarding-student-delivery.sql','utf8'));
+await db.exec(fs.readFileSync(root+'/docs/acc-onboarding-immediate-student-dispatch.sql','utf8'));
 const types={FEE_SCHEDULE:'BURSARY',STUDENT_CARD:'STUDENT_CARD',EMAIL_CREDENTIAL:'INSTITUTIONAL_EMAIL'};
 for(const [kind,task] of Object.entries(types)){
  const row=(await db.query('select version,state from acc_onboarding_cases where reference_no=$1',[ref])).rows[0];
@@ -41,7 +42,10 @@ for(const [kind,task] of Object.entries(types)){
  const args=[ref,row.version,JSON.stringify(row.state),kind,'TEST-PAYLOAD','a'.repeat(64),expires,'student@example.invalid','SYNTHETIC','Safe link only'];
  assert.equal((await db.query('select acc_onboarding_complete_and_queue_student($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as result',args)).rows[0].result,'QUEUED');
  assert.equal((await db.query('select acc_onboarding_complete_and_queue_student($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as result',args)).rows[0].result,'CONFLICT');
- const claim=(await db.query('select * from acc_onboarding_claim_student()')).rows[0];
+ assert.equal((await db.query('select * from acc_onboarding_claim_student_for($1,$2)',['IUC-ADM-WRONG',kind])).rows.length,0);
+ const claim=(await db.query('select * from acc_onboarding_claim_student_for($1,$2)',[ref,kind])).rows[0];
+ assert.equal((await db.query('select * from acc_onboarding_claim_student_for($1,$2)',[ref,kind])).rows.length,0);
+ assert.equal((await db.query('select * from acc_onboarding_claim_student()')).rows.length,0);
  assert.equal(claim.kind,kind);assert.equal(claim.recipient,'student@example.invalid');assert.equal(claim.body,'Safe link only');
  assert.equal((await db.query('select acc_onboarding_finish_student($1,$2) as ok',[claim.claim_id,'mock-gmail-student'])).rows[0].ok,true);
  assert.equal((await db.query('select acc_onboarding_finish_student($1,$2) as ok',[claim.claim_id,'mock-gmail-student'])).rows[0].ok,false);

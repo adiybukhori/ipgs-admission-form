@@ -20,7 +20,7 @@ function gwAuth_(envelope,secret,now){
  const expected=gwHex_(Utilities.computeHmacSha256Signature(signed,secret,Utilities.Charset.UTF_8));
  if(!gwEq_(expected,envelope.signature))gwFail_('Invalid authentication');
  const payload=JSON.parse(envelope.payload);
- if(!payload||!['health','preflight','pdf','write','send','set_study_mode','acceptance_next','onboarding_send'].includes(payload.op))gwFail_('Unsupported operation');
+ if(!payload||!['health','preflight','pdf','write','send','set_study_mode','acceptance_next','onboarding_send','onboarding_student_send'].includes(payload.op))gwFail_('Unsupported operation');
  return payload;
 }
 function doGet(){return gwJson_({ok:false,error:'Signed POST required'})}
@@ -36,7 +36,7 @@ function doPost(e){
   if(cache.get(nonce))gwFail_('Replay rejected');cache.put(nonce,'1',300);
   if(p.op==='health')return gwJson_({ok:true,data:gwHealth_(props)});
   if(props.getProperty('ACC_GATEWAY_WRITE_ENABLED')!=='true')gwFail_('Gateway writes disabled');
-  const data=p.op==='acceptance_next'?gwAcceptanceNext_():p.op==='onboarding_send'?gwOnboardingSend_(p):gwDispatch_(p,props);
+  const data=p.op==='acceptance_next'?gwAcceptanceNext_():p.op==='onboarding_send'?gwOnboardingSend_(p):p.op==='onboarding_student_send'?gwOnboardingStudentSend_(p):gwDispatch_(p,props);
   return gwJson_({ok:true,data:data});
  }catch(err){console.error('ACC gateway rejected: '+String(err&&err.message||'Unknown').slice(0,200).replace(/https?:\/\/\S+/g,'[URL]'));return gwJson_({ok:false,error:'Gateway rejected request; inspect authorized execution logs'})}
  finally{if(lock&&lock.hasLock())lock.releaseLock()}
@@ -65,7 +65,7 @@ function gwHealth_(props){
  const app=ss.getSheetByName('V2_APPLICATIONS');
  const ah=app.getRange(1,1,1,app.getLastColumn()).getDisplayValues()[0];
  const templates=Object.keys(ACC_GW_TEMPLATES).map(k=>({key:k,accessible:DriveApp.getFileById(ACC_GW_TEMPLATES[k]).getMimeType()===MimeType.GOOGLE_DOCS}));
- return {sender:ACC_GW_SENDER,onboardingMailRevision:1,studyModeRevision:1,acceptanceMailRevision:1,loaRevisionSupport:1,workflowReady:ACC_GW_FIELDS.every(k=>header.includes(k))&&header.includes('Reference No'),applicationReady:['Reference No','Student Folder URL','Personal Email','ID / Passport No'].every(k=>ah.includes(k)),templates:templates,writeEnabled:props.getProperty('ACC_GATEWAY_WRITE_ENABLED')==='true'};
+ return {sender:ACC_GW_SENDER,onboardingMailRevision:1,onboardingStudentMailRevision:1,studyModeRevision:1,acceptanceMailRevision:1,loaRevisionSupport:1,workflowReady:ACC_GW_FIELDS.every(k=>header.includes(k))&&header.includes('Reference No'),applicationReady:['Reference No','Student Folder URL','Personal Email','ID / Passport No'].every(k=>ah.includes(k)),templates:templates,writeEnabled:props.getProperty('ACC_GATEWAY_WRITE_ENABLED')==='true'};
 }
 function gwFileName_(ctx,name,kind,revision){
  const clean=String(ctx.app['ID / Passport No']||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
@@ -187,6 +187,19 @@ function gwOnboardingSend_(p){
   try{const sent=Gmail.Users.Messages.send({raw:gwMime_({recipient:m.recipient,cc:[],subject:m.subject,text:'New IPGS student onboarding task. Open your secure action link: '+url,html:m.body},[])},'me');return {claimId:m.claimId,messageId:sent.id||null};}
   catch(_){return {claimId:m.claimId,messageId:null};}
  })};
+}
+function gwOnboardingStudentSend_(p){
+ const wf=gwRow_('V2_WORKFLOW',p.referenceNo).record,app=gwRow_('V2_APPLICATIONS',p.referenceNo).record;
+ if(!['ISSUED','SENT'].includes(String(wf['Offer Letter Status']).toUpperCase())||!/^(?:SENT|LIVE_SENT_[1-9]\d*|EMAIL_SENT|MANUAL_SENT|AUTO_SENT)$/.test(String(wf['Offer Email Status']).toUpperCase()))gwFail_('Confirmed LOA required');
+ const m=p.message,titles={FEE_SCHEDULE:'Your IPGS Payment Schedule',STUDENT_CARD:'Your Electronic Student Identification Card',EMAIL_CREDENTIAL:'Your Institutional Email Account'};
+ if(!m||!Object.prototype.hasOwnProperty.call(titles,m.kind)||!(/^[a-f0-9-]{36}$/i.test(m.claimId||''))||!(/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(m.recipient||''))||m.recipient.toLowerCase()!==String(app['Personal Email']||'').trim().toLowerCase())gwFail_('Invalid student notification recipient');
+ if(m.subject!=='[ACC '+p.referenceNo+' '+m.kind+'] '+titles[m.kind]||typeof m.body!=='string'||!m.body.startsWith('<!doctype html>')||m.body.length>25000)gwFail_('Invalid student notification content');
+ const prefix='https://ipgs-admission-form.innovative.edu.my/onboarding-task.html#ref='+p.referenceNo+'&amp;kind='+m.kind+'&amp;token=';
+ const start=m.body.indexOf(prefix),token=m.body.slice(start+prefix.length,start+prefix.length+64);
+ if(start<0||!(/^[a-f0-9]{64}$/.test(token)))gwFail_('Missing secure student link');
+ const url=prefix.replace(/&amp;/g,'&')+token;
+ const sent=Gmail.Users.Messages.send({raw:gwMime_({recipient:m.recipient,cc:[],subject:m.subject,text:titles[m.kind]+'. Open your personal secure link: '+url,html:m.body},[])},'me');
+ return {claimId:m.claimId,messageId:sent.id||null};
 }
 function gwMime_(p,files){
  const b='acc-'+Utilities.getUuid(),alt=b+'-alt',e='\r\n';
