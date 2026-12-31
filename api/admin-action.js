@@ -65,7 +65,11 @@ async function accApplyAdminAction(action,data,password,updatedBy){
   if(!(await validateDirectAdmin(password))){const e=new Error('Invalid admin password.');e.code='ADMIN_AUTH_FAILED';throw e}
   if(!supabaseConfig())throw new Error('ACC Supabase is not configured.');
   const referenceNo=String(data?.referenceNo||'').trim();
-  if(!/^IUC-ADM-/i.test(referenceNo)||referenceNo.length>160)throw new Error('Valid V2 application reference is required.');
+  // Migrated V1 references are preserved verbatim in V2_APPLICATIONS.
+  // Only SET_AGENT accepts those keys; all other action guards remain unchanged.
+  if(action==='v2SetApplicationAgent'){
+    if(!referenceNo||referenceNo.length>160||/[\x00-\x1f\x7f]/.test(referenceNo))throw new Error('Valid application reference is required.');
+  }else if(!/^IUC-ADM-/i.test(referenceNo)||referenceNo.length>160)throw new Error('Valid V2 application reference is required.');
   const actor=String(updatedBy||'Registry Admin Portal V2').slice(0,160);
   if(action==='v2ConfirmSkyActivationInAcc'){
     // Registry confirms an activation already completed in external SkyVialing.
@@ -114,7 +118,8 @@ async function accApplyAdminAction(action,data,password,updatedBy){
   }
   if(action==='v2SetApplicationAgent'){
     const apps=await accVerifiedSheetRows('V2_APPLICATIONS');
-    if(!apps.some(row=>String(row['Reference No']||row.Reference||'').trim()===referenceNo))throw new Error('Application not found.');
+    const matches=apps.filter(row=>String(row['Reference No']||row.Reference||'').trim()===referenceNo);
+    if(matches.length!==1)throw new Error(matches.length?'Duplicate application reference. Please contact Registry.':'Application not found.');
     const code=String(data?.agentCode||'').trim();
     if(!code||code.length>80)throw new Error('Please select an agent / student category.');
     let name='Direct / Registry';
@@ -129,7 +134,7 @@ async function accApplyAdminAction(action,data,password,updatedBy){
       p_reference_no:referenceNo,p_action:'SET_AGENT',p_actor:actor,
       p_agent_code:code,p_agent_name:name
     });
-    if(!applied||applied.reference_no!==referenceNo)throw new Error('Could not persist student category.');
+    if(!applied||applied.reference_no!==referenceNo||applied.agent_code!==code||applied.agent_name!==name)throw new Error('Could not persist student category.');
     return {ok:true,...applied};
   }
   throw new Error('Unsupported ACC application action.');
