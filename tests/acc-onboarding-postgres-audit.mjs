@@ -10,6 +10,7 @@ grant select on public.acc_loa_issuance,public.acc_programme_coordinators to ser
 const root=process.argv[2];
 await db.exec(fs.readFileSync(root+'/docs/acc-onboarding-2027.sql','utf8'));
 await db.exec(fs.readFileSync(root+'/docs/acc-onboarding-notifications.sql','utf8'));
+await db.exec(fs.readFileSync(root+'/docs/acc-onboarding-immediate-dispatch.sql','utf8'));
 const ref='IUC-ADM-LOCAL-TEST-001', kinds=['ACADEMIC','BURSARY','STUDENT_CARD','INSTITUTIONAL_EMAIL'];
 const tasks=Object.fromEntries(kinds.map(k=>[k,{email:k.toLowerCase()+'@innovative.edu.my',name:k,status:'PENDING',notification:'QUEUED'}]));
 const state={matric:'2701999',tasks};
@@ -21,7 +22,12 @@ const queue=()=>db.query('select acc_onboarding_queue_notifications($1,0,$2,$3,$
 assert.equal((await queue()).rows[0].ok,true);
 assert.equal((await queue()).rows[0].ok,true);
 assert.equal((await db.query('select count(*)::int as n from acc_onboarding_notification_outbox')).rows[0].n,4);
-for(let i=0;i<4;i++){const rows=(await db.query('select * from acc_onboarding_claim_notification()')).rows;assert.equal(rows.length,1);const row=rows[0];assert.equal(row.recipient,tasks[row.kind].email);assert.equal((await db.query('select acc_onboarding_finish_notification($1,$2) as ok',[row.claim_id,'mock-gmail-'+i])).rows[0].ok,true)}
+assert.equal((await db.query('select * from acc_onboarding_claim_notification_for($1)', ['IUC-ADM-WRONG'])).rows.length,0);
+const immediate=(await db.query('select * from acc_onboarding_claim_notification_for($1)',[ref])).rows;
+assert.equal(immediate.length,4);
+assert.equal((await db.query('select * from acc_onboarding_claim_notification_for($1)',[ref])).rows.length,0);
+assert.equal((await db.query("select has_function_privilege('anon','acc_onboarding_claim_notification_for(text)','execute') as b")).rows[0].b,false);
+for(const [i,row] of immediate.entries()){assert.equal(row.recipient,tasks[row.kind].email);assert.equal((await db.query('select acc_onboarding_finish_notification($1,$2) as ok',[row.claim_id,'mock-gmail-'+i])).rows[0].ok,true)}
 assert.equal((await db.query('select * from acc_onboarding_claim_notification()')).rows.length,0);
 assert.equal((await db.query("select count(*)::int as n from acc_onboarding_notification_outbox where status='SENT' and body is null")).rows[0].n,4);
 assert.equal((await db.query("select has_function_privilege('anon','acc_onboarding_claim_notification()','execute') as b")).rows[0].b,false);

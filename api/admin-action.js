@@ -1,3 +1,4 @@
+import {dispatchOnboardingForReference} from '../lib/acc-onboarding-dispatch.js';
 import {makeOnboardingService} from '../lib/acc-onboarding-service.js';
 import {gateRequired} from '../lib/acc-onboarding.js';
 import {accGatewayCall} from '../lib/loa-gateway.js';
@@ -417,6 +418,7 @@ async function accLoaWorker(body,res){
       await supabaseRequest('rpc/acc_onboarding_note_queue_failure','POST',{p_ref:job.reference_no,p_loa_message:result.emailMessageId}).catch(()=>{});
       console.error('ACC department notification preparation requires review');
     }
+    if(!revised)try{await dispatchOnboardingForReference({db:supabaseRequest,call:(op,payload)=>accGatewayCall(process.env,op,payload),referenceNo:job.reference_no});}catch(_){console.error('ACC immediate onboarding dispatch unavailable; queued notifications remain available to backup');}
     return res.status(200).json({ok:true});
   }catch(e){
     if(job)await supabaseRequest('acc_loa_jobs?reference_no=eq.'+encodeURIComponent(job.reference_no)+'&status=eq.RUNNING','PATCH',{status:'REVIEW_REQUIRED',failure_reason:String(e?.message||'Worker failed').slice(0,300),updated_at:new Date().toISOString()}).catch(()=>{});
