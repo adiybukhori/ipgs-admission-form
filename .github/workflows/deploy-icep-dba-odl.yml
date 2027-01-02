@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ef4d3719793d53cdbfddfe790753bae7310a0476
+          ref: f99dbe25a436acd6260842d78b7b0c11c2db311c
           fetch-depth: 0
       - name: Test without contacting students or Registry
         run: |
@@ -36,7 +36,7 @@ jobs:
           DEPLOY_ID: AKfycbxasT_HgtRSvTbR_bsa8p17Cm-C2PKn20Ok1kU-AyJmxiKX8kX5EGOtRLwVwNlAL7JB
         run: |
           set -euo pipefail
-          git diff a27897b3b06a87f6c464e02195a827163a28d0ed ef4d3719793d53cdbfddfe790753bae7310a0476 -- apps-script-v2 > /tmp/icep.patch
+          git diff ef4d3719793d53cdbfddfe790753bae7310a0476 f99dbe25a436acd6260842d78b7b0c11c2db311c -- apps-script-v2 > /tmp/icep.patch
           test -s /tmp/icep.patch
           get_version() {
             clasp list-deployments | python -c 'import os,re,sys; s=sys.stdin.read(); m=re.search(re.escape(os.environ["DEPLOY_ID"])+r"\s+@(\d+)\b",s); assert m, "Unable to identify exact production deployment version"; print(m.group(1))'
@@ -50,7 +50,7 @@ jobs:
           diff -qr /tmp/icep-live-head apps-script-v2 >/dev/null || { echo 'Editor HEAD differs from the deployed version; stopped safely.'; exit 1; }
           cp -a apps-script-v2 /tmp/icep-live-original
           git add -A apps-script-v2
-          # Only the approved four source files are modified. Conflict means stop, never force.
+          # Only the approved two source files are modified. Conflict means stop, never force.
           if git apply --check /tmp/icep.patch; then
             git apply /tmp/icep.patch
           else
@@ -58,14 +58,14 @@ jobs:
           fi
           python - <<'PY'
           from pathlib import Path
-          allowed={'AdmissionV2.js','ConditionalOfferV2.js','Code.js','NotificationEngineV2.js'}
+          allowed={'ConditionalOfferV2.js','NotificationEngineV2.js'}
           a=Path('/tmp/icep-live-original'); b=Path('apps-script-v2')
           aa={str(p.relative_to(a)):p.read_bytes() for p in a.rglob('*') if p.is_file()}
           bb={str(p.relative_to(b)):p.read_bytes() for p in b.rglob('*') if p.is_file()}
           assert aa.keys()==bb.keys()
           changed={k for k in aa if aa[k]!=bb[k]}
           assert changed==allowed, changed
-          print('Verified only four approved files changed')
+          print('Verified only two approved files changed')
           PY
           for f in apps-script-v2/*.js; do node --check "$f"; done
           node tools/test-icep-dba-odl.cjs
@@ -81,7 +81,7 @@ jobs:
           V2_DEPLOYMENT_ID: AKfycbxasT_HgtRSvTbR_bsa8p17Cm-C2PKn20Ok1kU-AyJmxiKX8kX5EGOtRLwVwNlAL7JB
         run: |
           clasp push --force
-          clasp create-deployment --deploymentId "$V2_DEPLOYMENT_ID" --description "ICEP DBA ODL admission and COL only; Undergraduate Registry notification"
+          clasp create-deployment --deploymentId "$V2_DEPLOYMENT_ID" --description "ICEP DBA ODL verified IPGS PIC address only"
       - name: Verify deployed route with read-only health check
         run: |
           for attempt in 1 2 3 4 5 6; do
