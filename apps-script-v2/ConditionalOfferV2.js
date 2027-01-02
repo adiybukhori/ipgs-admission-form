@@ -62,6 +62,9 @@ function v2GenerateSubmissionCol_(studentFolder, payload, reference, intake, sub
   body.replaceText('{{COUNTRY}}', v2ColDocReplacement_(payload.country || payload.nationality || ''));
   body.replaceText('{{DURATION_STUDY}}', v2ColDocReplacement_(v2ColStudyDuration_(v2IsMbaPhdPackage_(payload.programme) ? 'Master' : payload.levelOfStudy, programme)));
 
+  if (v2IsIcePDbAODL_(payload.programme)) {
+    body.replaceText('adiybukhori@innovative[.]edu[.]my', 'adiybukhori.ipgs@innovative.edu.my');
+  }
   v2AssertCurrentAwardDocument_(body, payload.programme);
   doc.saveAndClose();
 
