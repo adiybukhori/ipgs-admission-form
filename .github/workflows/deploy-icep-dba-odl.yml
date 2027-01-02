@@ -1,0 +1,58 @@
+name: Deploy ICEP DBA ODL admission and COL
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-icep-dba-odl.yml'
+permissions:
+  contents: read
+concurrency:
+  group: admission-v2-icep-dba-odl
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ef4d3719793d53cdbfddfe790753bae7310a0476
+          fetch-depth: 0
+      - name: Test without contacting students or Registry
+        run: |
+          for f in apps-script-v2/*.js; do node --check "$f"; done
+          node tools/test-icep-dba-odl.cjs
+      - name: Restore existing scoped Apps Script authorization
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          test -n "$CLASPRC_JSON"
+          npm install --global @google/clasp@3.4.1
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+          node tools/verify-clasp-target.mjs
+      - name: Verify no live editor drift before deployment
+        run: |
+          git checkout --detach a27897b3b06a87f6c464e02195a827163a28d0ed
+          clasp pull
+          if ! git diff --quiet -- apps-script-v2; then git diff --name-only -- apps-script-v2; echo 'Apps Script source differs from reviewed baseline; deployment stopped.'; exit 1; fi
+          test -z "$(git ls-files --others --exclude-standard apps-script-v2)"
+          git checkout --detach ef4d3719793d53cdbfddfe790753bae7310a0476
+          node tools/verify-clasp-target.mjs
+          node tools/test-icep-dba-odl.cjs
+      - name: Push only reviewed Admission V2 source and redeploy existing web app
+        env:
+          V2_DEPLOYMENT_ID: AKfycbxasT_HgtRSvTbR_bsa8p17Cm-C2PKn20Ok1kU-AyJmxiKX8kX5EGOtRLwVwNlAL7JB
+        run: |
+          clasp push --force
+          clasp create-deployment --deploymentId "$V2_DEPLOYMENT_ID" --description "ICEP DBA ODL admission and COL only; Undergraduate Registry notification"
+      - name: Verify deployed route with read-only health check
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL 'https://script.google.com/macros/s/AKfycbxasT_HgtRSvTbR_bsa8p17Cm-C2PKn20Ok1kU-AyJmxiKX8kX5EGOtRLwVwNlAL7JB/exec?icepDbaOdl=1' | jq -e '.ok == true and .scope == "ADMISSION_COL_ONLY" and .build == "ICEP_DBA_ODL_20270102"'; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Cleanup
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
