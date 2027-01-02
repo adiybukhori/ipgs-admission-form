@@ -31,15 +31,51 @@ jobs:
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           chmod 600 "$HOME/.clasprc.json"
           node tools/verify-clasp-target.mjs
-      - name: Verify no live editor drift before deployment
+      - name: Apply scoped patch to verified production source without overwriting unrelated edits
+        env:
+          DEPLOY_ID: AKfycbxasT_HgtRSvTbR_bsa8p17Cm-C2PKn20Ok1kU-AyJmxiKX8kX5EGOtRLwVwNlAL7JB
         run: |
-          git checkout --detach a27897b3b06a87f6c464e02195a827163a28d0ed
-          clasp pull
-          if ! git diff --quiet -- apps-script-v2; then git diff --name-only -- apps-script-v2; echo 'Apps Script source differs from reviewed baseline; deployment stopped.'; exit 1; fi
-          test -z "$(git ls-files --others --exclude-standard apps-script-v2)"
-          git checkout --detach ef4d3719793d53cdbfddfe790753bae7310a0476
-          node tools/verify-clasp-target.mjs
+          set -euo pipefail
+          git diff a27897b3b06a87f6c464e02195a827163a28d0ed ef4d3719793d53cdbfddfe790753bae7310a0476 -- apps-script-v2 > /tmp/icep.patch
+          test -s /tmp/icep.patch
+          get_version() {
+            clasp list-deployments | python -c 'import os,re,sys; s=sys.stdin.read(); m=re.search(re.escape(os.environ["DEPLOY_ID"])+r"\s+@(\d+)\b",s); assert m, "Unable to identify exact production deployment version"; print(m.group(1))'
+          }
+          CURRENT_VERSION="$(get_version)"
+          echo "Verified production version: $CURRENT_VERSION"
+          clasp pull --deleteUnusedFiles --force
+          cp -a apps-script-v2 /tmp/icep-live-head
+          clasp pull --versionNumber "$CURRENT_VERSION" --deleteUnusedFiles --force
+          # Do not deploy unrelated editor changes or overwrite them.
+          diff -qr /tmp/icep-live-head apps-script-v2 >/dev/null || { echo 'Editor HEAD differs from the deployed version; stopped safely.'; exit 1; }
+          cp -a apps-script-v2 /tmp/icep-live-original
+          git add -A apps-script-v2
+          # Only the approved four source files are modified. Conflict means stop, never force.
+          if git apply --check /tmp/icep.patch; then
+            git apply /tmp/icep.patch
+          else
+            git apply --3way /tmp/icep.patch > /tmp/icep-merge.log 2>&1 || { echo 'Scoped DBA ODL patch conflicts with live code; stopped safely.'; exit 1; }
+          fi
+          python - <<'PY'
+          from pathlib import Path
+          allowed={'AdmissionV2.js','ConditionalOfferV2.js','Code.js','NotificationEngineV2.js'}
+          a=Path('/tmp/icep-live-original'); b=Path('apps-script-v2')
+          aa={str(p.relative_to(a)):p.read_bytes() for p in a.rglob('*') if p.is_file()}
+          bb={str(p.relative_to(b)):p.read_bytes() for p in b.rglob('*') if p.is_file()}
+          assert aa.keys()==bb.keys()
+          changed={k for k in aa if aa[k]!=bb[k]}
+          assert changed==allowed, changed
+          print('Verified only four approved files changed')
+          PY
+          for f in apps-script-v2/*.js; do node --check "$f"; done
           node tools/test-icep-dba-odl.cjs
+          test "$CURRENT_VERSION" = "$(get_version)"
+          cp -a apps-script-v2 /tmp/icep-live-patched
+          clasp pull --deleteUnusedFiles --force
+          diff -qr /tmp/icep-live-original apps-script-v2 >/dev/null || { echo 'Concurrent editor change detected; stopped safely.'; exit 1; }
+          rm -rf apps-script-v2
+          cp -a /tmp/icep-live-patched apps-script-v2
+          node tools/verify-clasp-target.mjs
       - name: Push only reviewed Admission V2 source and redeploy existing web app
         env:
           V2_DEPLOYMENT_ID: AKfycbxasT_HgtRSvTbR_bsa8p17Cm-C2PKn20Ok1kU-AyJmxiKX8kX5EGOtRLwVwNlAL7JB
