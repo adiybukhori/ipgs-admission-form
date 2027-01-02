@@ -49,7 +49,7 @@ const unknown=renderPremiumLoaHtml({programme:'UNKNOWN - New Programme',studentN
 assert.ok(unknown.includes('ipgs.admission@innovative.edu.my'),'Unknown programme must fall back to Registry');
 assert.ok(!unknown.includes('ACADEMIC & PROGRAMME MATTERS'),'Unknown programme must not show a guessed PIC');
 assert.ok(form.includes('"MEDU - Master in Education"'),'MEDU is missing from ACC admission form');
-assert.ok(!form.includes('DBA ODL'),'Excluded DBA ODL Diploma must not be added to ACC options');
+assert.ok(form.includes('Diploma: ICEP_DBA_ODL_ENABLED ? [ICEP_DBA_ODL] : []'),'DBA ODL must be available via ICEP only, not in general IPGS options');
 assert.equal(accNativeLoaReference('MEDU - Master in Education','January 2027','TEST001').code,'MEDU');
 assert.equal(accNativeLoaReference('BBA - Bachelor in Business Administration','January 2027','TEST001').code,'BBA');
 assert.equal(v2LoaV1MailContract_('BBA - Bachelor in Business Administration','2699999','BBA','TEST001').subject,
@@ -62,4 +62,4 @@ assert.equal(ctx.accResolveCoordinator('NEWP - New Programme',[added]).name,'Ass
 const inactive={...added,is_active:false};
 assert.throws(()=>ctx.accResolveCoordinator('NEWP - New Programme',[inactive]),/inactive/);
 assert.throws(()=>ctx.accResolveCoordinator('NEWP - Unapproved Programme',[added]),/does not match/);
-console.log('PASS: 12 programme/PIC scenarios, package master routing, MEDU/BBA ACC and LOA support, excluded DBA ODL.');
+console.log('PASS: 12 programme/PIC scenarios, package master routing, MEDU/BBA ACC and LOA support, DBA ODL ICEP admission only; excluded from IPGS LOA.');

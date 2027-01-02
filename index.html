@@ -308,7 +308,7 @@
                 alt="IUC Logo"
               />
             </div>
-          <h1>IPGS Admission Form</h1>
+          <h1 id="admissionFormHeading">IPGS Admission Form</h1>
           <p>Application for Admission</p>
         </div>
         <div class="progress-wrap">
@@ -370,8 +370,17 @@
       { key: "review", title: "Review & Submit", icon: "🛡️" },
     ];
 
+    // ICEP uses the existing admission form, with a protected diploma-only handoff.
+    const ICEP_DBA_ODL = "DBA ODL - Diploma in Business Administration (ODL)";
+    const ICEP_DBA_ODL_ENABLED = AGENT_REFERRAL_CODE === "ICEP";
+    function isIcePDbAODL() { return ICEP_DBA_ODL_ENABLED && formState.programme === ICEP_DBA_ODL; }
+    function applyIcePDbAODLAttribution() {
+      if (AGENT_REFERRAL_CODE !== "ICEP") return;
+      formState.referralSource = "Education Consultant";
+      formState.partnerCode = isIcePDbAODL() ? "IUC003" : "ICEP";
+    }
     const PROGRAMME_OPTIONS = {
-      Diploma: [],
+      Diploma: ICEP_DBA_ODL_ENABLED ? [ICEP_DBA_ODL] : [],
       "Postgraduate Diploma": ["PGDT - Postgraduate Diploma in Teaching"],
       Bachelor: ["BBA - Bachelor in Business Administration"],
       Master: ["MBA - Master of Business Administration", "MBM - Master in Business Management", "MHUM - Master in Hajj & Umrah Management", "MIS - Master in Islamic Studies", "MEDU - Master in Education"],
@@ -626,6 +635,7 @@
         if (AGENT_REFERRAL_CODE) {
           formState.referralSource = "Education Consultant";
           formState.partnerCode = AGENT_REFERRAL_CODE;
+          applyIcePDbAODLAttribution();
           if (!isValidPartnerCode(AGENT_REFERRAL_CODE)) {
             setStatus('info', 'This Recruitment Partner referral link is invalid or inactive. Please contact IPGS Registry.');
           }
@@ -718,7 +728,7 @@
     }
     function applyIntakeToPayload(payload) { payload.intake = formState.intake + ' ' + formState.intakeYear; return payload; }
     function renderProgrammePanel() {
-      const programmeDisabled = !formState.levelOfStudy || formState.levelOfStudy === "Diploma";
+      const programmeDisabled = !formState.levelOfStudy || (formState.levelOfStudy === "Diploma" && !ICEP_DBA_ODL_ENABLED);
       const internationalBlock = isInternational() ? `
         <div class="info-box">
           <strong>International Applicant Information</strong><br>
@@ -779,8 +789,9 @@
             <div class="hint">Select Transfer Student if you are currently or previously enrolled in another institution/programme and are applying to transfer your study, credits or research progress to IUC.</div>
           </div>
 
-          <div class="field"><label>Level of Study <span class="required">*</span></label><select data-field="levelOfStudy">${selectOptions(LEVELS_OF_STUDY, "Select level of study", formState.levelOfStudy)}</select>${formState.levelOfStudy === "Diploma" ? '<div class="hint">Diploma option is intentionally disabled for IPGS current release.</div>' : ''}</div>
+          <div class="field"><label>Level of Study <span class="required">*</span></label><select data-field="levelOfStudy">${selectOptions(LEVELS_OF_STUDY, "Select level of study", formState.levelOfStudy)}</select>${formState.levelOfStudy === "Diploma" && !ICEP_DBA_ODL_ENABLED ? '<div class="hint">Diploma option is intentionally disabled for IPGS current release.</div>' : ''}</div>
           <div class="field"><label>Intended Programme of Study <span class="required">*</span></label><select data-field="programme" ${programmeDisabled ? "disabled" : ""}>${selectOptions(getProgrammeOptions(), programmeDisabled ? "Please select level of study first" : "Select programme", formState.programme)}</select></div>
+          ${isIcePDbAODL() ? `<div class="info-box" style="grid-column:1 / -1"><strong>DBA ODL — Open and Distance Learning</strong><br>SPM with at least 3 credits and passes in Bahasa Melayu and History, or an accepted equivalent qualification. Final eligibility is verified by the Undergraduate Registry.</div>` : ""}
           ${isPhdProgramme() ? `
             <div class="info-box" style="grid-column:1 / -1;background:#fff7df;border-color:#f0d995;color:#785816">
               <strong>PhD Preliminary Research Intent</strong><br>
@@ -797,18 +808,18 @@
             </select>
           </div>
           
-          ${formState.studyMode === "Part-Time" ? `
+          ${formState.studyMode === "Part-Time" && !isIcePDbAODL() ? `
             <div class="info-box" style="grid-column:1 / -1">
               <strong>Part-Time Study Mode Notice</strong><br>
               Please note that the expected duration of study may be extended by approximately one (1) to two (2) years, subject to the approved programme structure and the applicable requirements stipulated by KPT and MQA.
             </div>
           ` : ""}
           <div class="field"><label>Entry Qualification Type <span class="required">*</span></label><select data-field="entryQualificationType">${selectOptions(ENTRY_QUALIFICATION_TYPES, "Select entry qualification type", formState.entryQualificationType)}</select></div>
-          <div class="field"><label>Proposed Supervisor (if any)</label><input type="text" data-field="proposedSupervisor" value="${escapeHtml(formState.proposedSupervisor)}" placeholder="Enter supervisor name"></div>
+          ${!isIcePDbAODL() ? `<div class="field"><label>Proposed Supervisor (if any)</label><input type="text" data-field="proposedSupervisor" value="${escapeHtml(formState.proposedSupervisor)}" placeholder="Enter supervisor name"></div>` : ""}
           ${AGENT_REFERRAL_CODE ? `
             <div class="info-box">
               <strong>Recruitment Partner</strong><br>
-              ${escapeHtml(getPartnerDisplayValue(AGENT_REFERRAL_CODE))}
+              ${escapeHtml(isIcePDbAODL() ? "ICEP — Adiy Bukhori" : getPartnerDisplayValue(AGENT_REFERRAL_CODE))}
               <div class="hint">This application is linked to the Recruitment Partner referral link used to open this form.</div>
             </div>
           ` : `<div class="field"><label>How did you hear about us / Referral Source<span class="required">*</span></label><select data-field="referralSource">${selectOptions(REFERRAL_SOURCES, "Select referral source", formState.referralSource)}</select><div class="hint"><strong>Important:</strong> If a recruitment partner, consultant, staff member or another person introduced or assisted you, select the appropriate source. Choose Direct only if you applied independently without a referral or assistance.</div></div>
@@ -1272,7 +1283,7 @@
           ${!isInternational()
             ? fileRow('identityDocument', 'Identity Document (IC / MyKad)', true, 'Required. Upload a clear copy of your identification document.')
             : fileRow('passportCopyInternational', 'Passport / Identity Document', true, 'Required. Upload a clear passport bio-data page or equivalent identification document.')}
-          ${fileRow('transcript', 'Highest Academic Transcript', true, 'Required for all applicants.')}
+          ${fileRow('transcript', 'Highest Academic Transcript', true, isIcePDbAODL() ? 'SPM/O-Level applicants: upload the official results slip here.' : 'Required for all applicants.')}
           ${fileRow('certificate', 'Highest Academic Certificate', true, 'Required for all applicants.')}
           ${fileRow('cvResume', 'Curriculum Vitae (CV) / Resume', true, 'Required for all applicants. Please include academic background and work experience.')}
 
@@ -1496,6 +1507,7 @@
 
           if (field === 'levelOfStudy') { formState.programme = ''; formState.intake = ''; }
           if (field === 'programme') formState.intake = '';
+          if (field === 'programme' || field === 'levelOfStudy') applyIcePDbAODLAttribution();
           if (field === 'referralSource') { formState.partnerCode = ''; formState.referralName = ''; formState.directConfirmed = false; }
           render();
         };
@@ -1703,6 +1715,8 @@
     }
 
     function render() {
+      const heading=document.getElementById('admissionFormHeading');
+      if(heading)heading.textContent=isIcePDbAODL()?'IUC Admission Form':'IPGS Admission Form';
       renderSteps();
       renderPanels();
       panels.forEach((panel, idx) => panel.classList.toggle('hidden', idx !== currentStep));
@@ -1722,6 +1736,8 @@
 
     function validateStep(stepIndex) {
   if (stepIndex === 0) {
+    if (isIcePDbAODL() && isInternational()) return 'Please contact Registry for international DBA ODL admissions.';
+    if (isIcePDbAODL() && !isValidPartnerCode('IUC003')) return 'Recruitment partner details are loading. Please retry shortly.';
     if (
       !formState.capturedEmail ||
       !formState.applicantType ||
@@ -1964,6 +1980,12 @@
         source: 'IUC Admission Standalone Frontend',
         userAgent: navigator.userAgent,
       };
+      if (isIcePDbAODL()) {
+        payload.partnerCode = 'IUC003';
+        payload.referralSource = 'Education Consultant';
+        payload.meta.campaign = 'ICEP';
+        payload.meta.admissionScope = 'ADMISSION_COL_ONLY';
+      }
       return payload;
     }
 
@@ -2009,6 +2031,12 @@
           </div>
         `);
         const payload = await buildPayload();
+        // The durable-upload wrapper replaces buildPayload. Reapply the verified ICEP attribution before submission.
+        if (isIcePDbAODL()) {
+          payload.partnerCode = 'IUC003';
+          payload.referralSource = 'Education Consultant';
+          payload.meta = Object.assign({}, payload.meta, {campaign:'ICEP', admissionScope:'ADMISSION_COL_ONLY'});
+        }
 
         if (typeof google !== 'undefined' && google.script && google.script.run) {
           google.script.run
