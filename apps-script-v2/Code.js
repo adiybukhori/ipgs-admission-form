@@ -186,6 +186,9 @@ const FILE_LABELS = {
 
 function doGet(e) {
   const params = e && e.parameter ? e.parameter : {};
+  if (params.icepDbaOdl === '1') {
+    return ContentService.createTextOutput(JSON.stringify({ok:true,route:'ICEP',programme:'DBA ODL',scope:'ADMISSION_COL_ONLY',build:'ICEP_DBA_ODL_20270102'})).setMimeType(ContentService.MimeType.JSON);
+  }
 
   if (params.page === 'agent-v2') {
     return v2RenderAgentPage_(params);
@@ -1481,7 +1484,7 @@ function buildAdmissionFormHtml_(payload, reference, submittedAt, uploadedFiles)
 
     <div class="form-title-wrap">
       <h1 class="form-title">Application for Admission</h1>
-      <div class="form-subtitle">Institute of Postgraduate Studies - Innovative University College</div>
+      <div class="form-subtitle">${typeof v2IsIcePDbAODL_ === 'function' && v2IsIcePDbAODL_(payload.programme) ? 'Undergraduate Admissions - Innovative University College' : 'Institute of Postgraduate Studies - Innovative University College'}</div>
       <div class="system-tag">System Generated Student Copy</div>
     </div>
   </div>
@@ -1622,7 +1625,7 @@ function buildAdmissionFormHtml_(payload, reference, submittedAt, uploadedFiles)
   </div>
 
   <div class="page-footer">
-    System-generated admission form - Institute of Postgraduate Studies, Innovative University College
+    System-generated admission form - ${typeof v2IsIcePDbAODL_ === 'function' && v2IsIcePDbAODL_(payload.programme) ? 'Innovative University College' : 'Institute of Postgraduate Studies, Innovative University College'}
   </div>
 </body>
 </html>

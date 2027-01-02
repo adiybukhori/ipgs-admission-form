@@ -21,8 +21,8 @@ function v2GenerateSubmissionCol_(studentFolder, payload, reference, intake, sub
   if (!studentFolder) throw new Error('Student folder is required for COL generation.');
 
   const studentName = String(payload.fullName || '').trim();
-  const programme = v2CurrentOfferProgramme_(payload.programme);
-  const studyMode = String(payload.studyMode || '').trim();
+  const programme = v2IsIcePDbAODL_(payload.programme) ? V2_ICEP_DBA_ODL : v2CurrentOfferProgramme_(payload.programme);
+  const studyMode = v2IsIcePDbAODL_(payload.programme) ? 'Open and Distance Learning (ODL)' : String(payload.studyMode || '').trim();
   const intakeName = String(intake && intake.name || payload.intake || '').trim();
   const idPassport = String(payload.idPassport || '').trim();
   const issuedAt = submittedAt || new Date();
@@ -129,6 +129,7 @@ function v2ColDocReplacement_(value) {
 
 function v2ColProgrammeCode_(programme) {
   const value = String(programme || '').toUpperCase();
+  if (v2IsIcePDbAODL_(programme)) return 'DBAODL';
   if (value.indexOf('MASTER OF BUSINESS ADMINISTRATION') > -1 || /\bMBA\b/.test(value)) return 'MBA';
   if (value.indexOf('MASTER IN BUSINESS MANAGEMENT') > -1 || /\bMBM\b/.test(value)) return 'MBM';
   if (value.indexOf('HAJJ') > -1 || value.indexOf('UMRAH') > -1 || /\bMHUM\b/.test(value)) return 'MHUM';

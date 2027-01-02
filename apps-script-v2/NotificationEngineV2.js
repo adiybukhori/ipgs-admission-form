@@ -194,9 +194,49 @@ function v2ApplicantFriendlyName_(fullName) {
   }).join(' ');
 }
 
+// DBA ODL is a separate undergraduate admission handover, never a postgraduate journey.
+function v2SendIcePDbAODLNotifications_(payload, reference, intake, pdf, col, options) {
+  const opts = options || {};
+  const student = String(payload.fullName || 'Applicant').trim();
+  const programme = 'Diploma in Business Administration (ODL)';
+  const intakeName = String(intake && intake.name || payload.intake || '');
+  const now = new Date().toISOString();
+  const attachments = [col && col.blob, pdf && pdf.blob].filter(Boolean);
+  const replyTo = 'adiybukhori@innovative.edu.my';
+  const adminRecipients = ['registry@innovative.edu.my', replyTo];
+  const send = function(event, recipients, subject, body, files) {
+    try {
+      return v2NotificationSend_(event, recipients, subject, body,
+        '<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#202124"><p>' +
+        v2Html_(body).replace(/\n/g,'<br>') + '</p></div>',
+        {attachments:files, senderName:'IUC Admission',fromAlias:'ipgs.admission@innovative.edu.my',
+         replyTo:replyTo, singleMessageToAll:true});
+    } catch (error) { return {sent:false,status:'FAILED: '+String(error && error.message || error)}; }
+  };
+  const studentResult = send('NEW_APPLICATION_STUDENT',[payload.email],
+    'Innovative University College – Your DBA ODL Conditional Offer Letter',
+    'Dear '+student+',\n\nThank you for applying to Innovative University College. Your application for '+programme+' has been received. Your Conditional Offer Letter and admission form are attached.\n\nIntake: '+intakeName+'\nReference: '+reference+'\n\nThe Undergraduate Registry will review your documents and contact you regarding registration, the official offer and orientation. Final admission is subject to verification of entry requirements.\n\nWarm regards,\nIUC Admission',attachments);
+  let adminResult = {sent:false,status:'UNCHANGED'};
+  if (!opts.studentOnly) {
+    const row = v2Find_('V2_APPLICATIONS','Reference No',reference);
+    const folder = row ? String(row.record['Student Folder URL'] || '') : '';
+    adminResult = send('NEW_APPLICATION_ADMIN',adminRecipients,'[Registry] New Admission – DBA ODL – '+reference,
+      'Dear Registry Team,\n\nA new DBA ODL application has been received through ICEP. The Conditional Offer Letter has been generated. Please take over the remaining undergraduate admission, activation, official offer and orientation process.\n\nStudent: '+student+'\nProgramme: '+programme+'\nIntake: '+intakeName+'\nReference: '+reference+'\nRecruitment: Muhammad Adiy Mohd Bukhori (IUC003)\nApplicant folder: '+folder+'\n\nPlease verify eligibility and registration requirements before processing.\n\nThank you,\nIUC Admission',[]);
+  }
+  const status = 'STUDENT='+studentResult.status+';ADMIN='+adminResult.status;
+  const update = {'Application Student Email Status':studentResult.status,'Application Student Email Sent At':studentResult.sent?now:'','Email Status':status,'Last Updated':now};
+  if (!opts.studentOnly) {
+    update['Application Admin Email Status']=adminResult.status;
+    update['Application Admin Email Sent At']=adminResult.sent?now:'';
+  }
+  v2NotificationUpdateApplication_(reference,update);
+  return {sent:studentResult.sent||adminResult.sent,status:status,student:studentResult,admin:adminResult};
+}
+
 function v2SendApplicationNotifications_(payload, reference, intake, pdf, col, options) {
   v2NotificationEnsureHeaders_();
   options = options || {};
+  if (v2IsIcePDbAODL_(payload.programme)) return v2SendIcePDbAODLNotifications_(payload,reference,intake,pdf,col,options);
   const now = new Date().toISOString();
   const student = String(payload.fullName || 'Applicant').trim();
   const friendlyName = v2ApplicantFriendlyName_(student);

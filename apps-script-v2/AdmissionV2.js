@@ -19,9 +19,28 @@ function submitAdmissionFormV2(payload) {
   return v2SubmitAdmission_(data);
 }
 
+// ICEP Diploma: admission/COL only; Undergraduate Registry owns all next steps.
+const V2_ICEP_DBA_ODL = 'DBA ODL - Diploma in Business Administration (ODL)';
+function v2IsIcePDbAODL_(programme) {
+  return /^(?:DBA ODL\s*[-–]\s*)?Diploma in Business Administration\s*\(ODL\)$/i.test(String(programme || '').trim());
+}
+function v2NormaliseIcePDbAODL_(payload) {
+  if (!v2IsIcePDbAODL_(payload && payload.programme)) return false;
+  if (String(payload.levelOfStudy || '') !== 'Diploma') throw new Error('Select Diploma for DBA ODL.');
+  if (String(payload.meta && payload.meta.campaign || '').toUpperCase() !== 'ICEP') throw new Error('DBA ODL is offered via the ICEP admission route.');
+  if (/international/i.test(String(payload.applicantType || ''))) throw new Error('Please contact Registry for international DBA ODL admission.');
+  if (!v2ResolveAgent_('IUC003')) throw new Error('DBA ODL recruitment attribution is unavailable. Contact Registry.');
+  payload.programme = V2_ICEP_DBA_ODL;
+  payload.referralSource = 'Education Consultant';
+  payload.partnerCode = 'IUC003';
+  payload.meta = Object.assign({}, payload.meta, {campaign:'ICEP', handover:'UNDERGRADUATE_REGISTRY', admissionScope:'ADMISSION_COL_ONLY'});
+  return true;
+}
+
 function v2SubmitAdmission_(payload) {
   assertDevIdentity_();
   if (!v2FoundationReady_()) throw new Error('V2 foundation is not ready.');
+  const undergraduateDbaOdl = v2NormaliseIcePDbAODL_(payload);
   v2ValidateAdmissionPayload_(payload);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -43,17 +62,17 @@ function v2SubmitAdmission_(payload) {
     const col = v2GenerateSubmissionCol_(studentFolder, payload, reference, intake, submittedAt);
 
     const row = v2SaveApplicationRecord_(payload, reference, intake, submittedAt, studentFolder, uploadedFiles, pdf, col, agent, 'PENDING');
-    v2StartWorkflowForApplication_(row);
+    if (!undergraduateDbaOdl) v2StartWorkflowForApplication_(row);
 
     // PhD Research Intent is required for admission processing, but it must not
     // block the applicant from submitting the initial Admission Form. If it is
     // missing, create a secure follow-up upload link before acknowledgement mail.
-    const researchIntentRequirement = v2PrepareResearchIntentRequirement_(payload, reference);
+    const researchIntentRequirement = undergraduateDbaOdl ? {status:'NOT_APPLICABLE'} : v2PrepareResearchIntentRequirement_(payload, reference);
 
     // AUTO PG-ADM-01: generate immediately after the application and workflow
     // records are saved. The applicant never needs to trigger this manually.
     // Retry transient Drive/Docs failures before allowing the submission flow to continue.
-    const pgAdm01 = v2GeneratePgAdm01OnSubmission_(reference);
+    const pgAdm01 = undergraduateDbaOdl ? null : v2GeneratePgAdm01OnSubmission_(reference);
 
     let emailStatus = 'DISABLED';
     try {
@@ -64,8 +83,8 @@ function v2SubmitAdmission_(payload) {
     }
 
     let agentActionUrl = '';
-    let agentNotificationStatus = agent && agent.email ? 'PENDING' : 'NOT_APPLICABLE';
-    if (agent && agent.email) {
+    let agentNotificationStatus = undergraduateDbaOdl ? 'UNDERGRADUATE_HANDOVER' : (agent && agent.email ? 'PENDING' : 'NOT_APPLICABLE');
+    if (agent && agent.email && !undergraduateDbaOdl) {
       try {
         agentActionUrl = v2CreateAgentActionLink_(payload, reference);
         agentNotificationStatus = v2SendAgentApplicationNotification_(payload, reference, intake, pdf, agent, agentActionUrl);
@@ -92,13 +111,13 @@ function v2SubmitAdmission_(payload) {
       colReference:col && col.reference ? col.reference : '',
       researchIntentStatus:researchIntentRequirement.status,
       researchIntentOutstanding:researchIntentRequirement.status === 'PENDING'
-    }, 'Applicant', 'SUCCESS', 'Admission PDF + submission COL + PG-ADM-01 generated. Official Offer Letter remains subject to the approved admission process.');
+    }, 'Applicant', 'SUCCESS', undergraduateDbaOdl ? 'Admission PDF and COL generated; next steps owned by Undergraduate Registry.' : 'Admission PDF + submission COL + PG-ADM-01 generated. Official Offer Letter remains subject to the approved admission process.');
     v2InvalidateCache_();
 
     let agenticHandoff = null;
     let agenticFallback = null;
     try {
-      if (typeof v2AgenticEnabled_ === 'function' && v2AgenticEnabled_() && typeof v2EmitAgentEvent_ === 'function') {
+      if (!undergraduateDbaOdl && typeof v2AgenticEnabled_ === 'function' && v2AgenticEnabled_() && typeof v2EmitAgentEvent_ === 'function') {
         agenticHandoff = v2EmitAgentEvent_({
           referenceNo:reference,
           eventType:'APPLICATION_SUBMITTED',
@@ -129,7 +148,7 @@ function v2SubmitAdmission_(payload) {
     } catch (agenticError) {
       Logger.log('Submission agentic start failed non-blocking: ' + String(agenticError && agenticError.message || agenticError));
       try {
-        if (typeof v2AgenticEnabled_ === 'function' && v2AgenticEnabled_()) {
+        if (!undergraduateDbaOdl && typeof v2AgenticEnabled_ === 'function' && v2AgenticEnabled_()) {
           agenticFallback = v2RunDocumentReview(
             reference,
             'Admission Submission Local Fallback',
