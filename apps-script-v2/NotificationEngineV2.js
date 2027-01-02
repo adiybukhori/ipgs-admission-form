@@ -202,7 +202,7 @@ function v2SendIcePDbAODLNotifications_(payload, reference, intake, pdf, col, op
   const intakeName = String(intake && intake.name || payload.intake || '');
   const now = new Date().toISOString();
   const attachments = [col && col.blob, pdf && pdf.blob].filter(Boolean);
-  const replyTo = 'adiybukhori@innovative.edu.my';
+  const replyTo = 'adiybukhori.ipgs@innovative.edu.my';
   const adminRecipients = ['registry@innovative.edu.my', replyTo];
   const send = function(event, recipients, subject, body, files) {
     try {
